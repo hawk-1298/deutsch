@@ -1,0 +1,2 @@
+{"name": "Zehn Minuten Deutsch", "short_name": "Deutsch", "description": "Jeden Tag zehn Minuten Deutsch für den Beruf", "lang": "de", "id": "./", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#2438d6", "theme_color": "#2438d6",
+ "icons": [{"src": "icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}, {"src": "icon-mask.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]}

@@ -80,8 +80,48 @@ navigator.storage?.persist?.().catch(() => {});
     },
     recover: email => call("/auth/v1/recover?redirect_to=" + encodeURIComponent(HERE), {body: {email}}),
     setPassword: async password => { await call("/auth/v1/user", {method: "PUT", token: await token(), body: {password}}); arrived = null; },
-    signOut: async () => { try { await call("/auth/v1/logout?scope=local", {token: await token()}); } catch {} write(null); }
+    signOut: async () => { await reminders.off().catch(() => {}); try { await call("/auth/v1/logout?scope=local", {token: await token()}); } catch {} write(null); }
   };
+
+  /* ---------- daily reminder: one row per device ---------- */
+  const FN = "/functions/v1/reminder", mine = () => { try { return JSON.parse(localStorage.getItem("zm-remind")); } catch { return null; } };
+  const reg = () => Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(fail("no_push")), 8000))]);
+  const today = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, "0")).join("-"); };
+  let pushKey = null;
+  const row = async (endpoint, at, more = {}) => call("/rest/v1/reminders?on_conflict=user_id,endpoint", {body: {endpoint, at, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...more}, token: await token(), headers: {Prefer: "resolution=merge-duplicates"}});
+  const subscribe = async r => {
+    const old = await r.pushManager.getSubscription(), key = Uint8Array.from(atob(pushKey.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+    if (old) { const k = old.options?.applicationServerKey; if (!k || String(new Uint8Array(k)) === String(key)) return old; await old.unsubscribe(); }
+    return r.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: key});
+  };
+  const ready = async () => { pushKey ??= (await call(FN, {method: "GET"})).key; };
+  const reminders = window.reminders = {
+    get can() { return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window; },
+    get homeFirst() { return !this.can && /iPhone|iPad|iPod/.test(navigator.userAgent) || !this.can && navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1; },
+    get blocked() { return this.can && Notification.permission === "denied"; },
+    get at() { return this.can && Notification.permission === "granted" && mine()?.at || null; },
+    ready,
+    // The permission question has to come straight from the tap, so ready() runs before.
+    async on(at) {
+      const asked = Notification.requestPermission(), late = new Date().toTimeString().slice(0, 5) >= at;
+      if (await asked !== "granted") throw fail("not_allowed");
+      await ready();
+      let sub; try { sub = await subscribe(await reg()); } catch (e) { throw e.code === "no_push" ? e : fail("no_push"); }
+      await row(sub.endpoint, at, {sent_on: late ? today() : null});   // a time that has passed starts tomorrow
+      localStorage.setItem("zm-remind", JSON.stringify({at, endpoint: sub.endpoint}));
+    },
+    async off() {
+      const m = mine(); if (!m) return;
+      await call("/rest/v1/reminders?endpoint=eq." + encodeURIComponent(m.endpoint), {method: "DELETE", token: await token()});
+      localStorage.removeItem("zm-remind");
+      (await (await reg()).pushManager.getSubscription())?.unsubscribe();
+    },
+    async test() { await this.note({test: Date.now()}); const r = await call(FN, {body: {test: true, endpoint: mine()?.endpoint}, token: await token()}); if (!(r.status >= 200 && r.status < 300)) throw fail("push_" + r.status); },
+    // What the reminder may say. It stays on this device.
+    async note(more) { try { const c = await caches.open("zm-note"), old = await c.match("./note.json"); await c.put("./note.json", new Response(JSON.stringify({...(old ? await old.json() : {}), ...more}))); } catch {} }
+  };
+  // The browser can change the address of a device. Each start brings the server up to date.
+  if (reminders.at && read()?.refresh) addEventListener("load", () => setTimeout(async () => { try { const m = mine(); await ready(); const sub = await subscribe(await reg()); await row(sub.endpoint, m.at); localStorage.setItem("zm-remind", JSON.stringify({...m, endpoint: sub.endpoint})); } catch {} }, 3000));
 
   /* ---------- sync: the same small interface that the app uses inside Claude ---------- */
   const TABLE = "/rest/v1/progress", eq = v => "eq." + encodeURIComponent(v);

@@ -248,6 +248,7 @@ function finish() {
   if (S.kind === "place") placeResult();
   setRecord("combo", S.best);
   logDay({right: S.right, total: S.total, plan: S.plan, xp: S.xp, q: {...S.q, neu: S.kind === "place" ? 0 : S.learned.length, perfekt: perfect && S.kind !== "place" ? 1 : 0, spiel: S.game ? 1 : 0}, combo: S.best});
+  leaveNote();
   const result = {date: S.date, right: S.gRight, total: S.gTotal};
   if (S.g != null) save("g-" + S.g, result);
   if (S.p != null) save(pKey(S.p), result);
@@ -436,7 +437,7 @@ function home() {
   const week = weekDates(), short = {words: "Wörter", grammar: "Regel", prefix: "Vorsilbe", family: "Verben", choice: "Wortwahl", recap: "Rückblick", partner: "Paare"}, coach = coachPlan(), goal = goalOf(weekDates()[0]);
   const now = points(today()), days = streak(), r = rank(totalPoints()), quests = questsOf(today()), race = weekRace(), top = Math.max(race.now, race.before, 100);
   const line = LINES.find(l => l.id === (lineId ||= s.level));
-  page("heute", `${accountCard()}${coachCard()}${boardHtml()}<div class="duo"><section class="tasks"><h2>Tagesaufgaben</h2><ul class="quests">${quests.map(q => `<li class="${q.done ? "done" : ""}"><span class="qi">${ic(q.done ? "check" : "star")}</span><div><p>${q.text}</p>${bar(q.now, q.goal)}</div><span class="soft">${q.done ? "+25" : `${q.now}/${q.goal}`}</span></li>`).join("")}</ul></section>
+  page("heute", `${accountCard()}${remindCard()}${coachCard()}${boardHtml()}<div class="duo"><section class="tasks"><h2>Tagesaufgaben</h2><ul class="quests">${quests.map(q => `<li class="${q.done ? "done" : ""}"><span class="qi">${ic(q.done ? "check" : "star")}</span><div><p>${q.text}</p>${bar(q.now, q.goal)}</div><span class="soft">${q.done ? "+25" : `${q.now}/${q.goal}`}</span></li>`).join("")}</ul></section>
     <section class="mapbox"><h2>Dein Liniennetz</h2><div class="lines2" role="group" aria-label="Linie wählen">${LINES.map(l => `<button data-line="${l.id}" style="--c:${l.color}" ${pressed(line.id, l.id)}>${l.id}</button>`).join("")}</div><div id="map">${mapHtml(line)}</div></section>
     <section class="weekbox"><h2>Deine Woche</h2>${coach ? `<a class="focusline" href="#coach">Fokus vom Coach: <b>${esc(coach.fokus)}</b></a>` : ""}<div class="week">${week.map((d, i) => `<div class="${docs["d-" + d] ? "on" : ""} ${d === today() ? "now" : ""}"><b>${docs["d-" + d] ? ic("check") : ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][i]}</b><span class="lab">${short[planOf(new Date(d + "T12:00"))]}</span></div>`).join("")}</div>
       <div class="race"><h3>Wettfahrt gegen dich selbst</h3><p><span>Diese Woche</span>${bar(race.now, top, "t1")}<b>${race.now}</b></p><p><span>Letzte Woche</span>${bar(race.before, top, "t2")}<b>${race.before}</b></p></div>
@@ -452,6 +453,8 @@ function home() {
   on("[data-start]", b => start(b.dataset.start));
   on("[data-go]", b => start(b.dataset.go));
   $("#coachyes")?.addEventListener("click", e => { coachAnswer(e.currentTarget.dataset.key, true); home(); });
+  $("#later2")?.addEventListener("click", () => { local.set("zm-later2", today()); home(); });
+  leaveNote();
   $("#later")?.addEventListener("click", () => { local.set("zm-later", today()); home(); });
   on("[data-line]", b => { lineId = b.dataset.line; $$("[data-line]").forEach(x => x.setAttribute("aria-pressed", x === b)); $("#map").innerHTML = mapHtml(LINES.find(l => l.id === lineId)); });
 }
@@ -475,7 +478,7 @@ function profile() {
     <h2>Punkte in dieser Woche</h2><div class="chart">${week.map((d, i) => `<div class="${d === today() ? "now" : ""}"><b>${points(d) || ""}</b><i style="height:${points(d) / max * 120}px"></i><span>${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][i]}</span></div>`).join("")}</div>
     <h2>Stempel: ${have} von ${all.length}</h2><div class="stamps">${all.map(b => `<div class="${b.have ? "have" : ""}"><span class="stamp">${b.sign}</span><h3>${b.name}</h3><p>${b.text}</p>${b.have ? "" : `${bar(b.now, b.goal)}<small>${b.now.toLocaleString("de-DE")} von ${b.goal.toLocaleString("de-DE")}</small>`}</div>`).join("")}</div>
     <h2>Einstellungen</h2><div class="prefs">${pickHtml("level", "Neue Wörter ab Niveau", Object.keys(LEVELS).map(l => [l, l]))}${pickHtml("perDay", "Neue Wörter pro Tag", [[3, 3], [5, 5], [8, 8], [12, 12]])}${pickHtml("goal", "Tagesziel in Punkten", [[50, 50], [100, 100], [200, 200], [300, 300]])}${pickHtml("sound", "Töne", [[true, "an"], [false, "aus"]])}</div>
-    <div class="row"><button class="ghost" id="place">${docs["r-test"] ? "Einstufungstest wiederholen" : "Einstufungstest machen"}</button><a class="ghost link" href="#bericht">Wochenbericht ansehen</a>${window.account ? `<a class="ghost link" href="#konto">Konto</a>` : ""}</div>`);
+    <div class="row"><button class="ghost" id="place">${docs["r-test"] ? "Einstufungstest wiederholen" : "Einstufungstest machen"}</button><a class="ghost link" href="#bericht">Wochenbericht ansehen</a>${window.account ? `<a class="ghost link" href="#konto">Konto und Erinnerung</a>` : ""}</div>`);
   $("#place").addEventListener("click", () => start("place"));
   on("[data-set]", el => { const k = el.dataset.set, v = el.value; save("settings", {...settings(), [k]: k === "level" ? v : k === "sound" ? v === "true" : +v}); if (k === "level") lineId = v; profile(); $(`[data-set="${k}"]`).focus({preventScroll: true}); }, "change");
 }
@@ -631,13 +634,36 @@ const ACCOUNT_FAIL = {offline: "Gerade keine Verbindung. Versuch es noch einmal,
   user_already_exists: "Zu dieser E-Mail gibt es schon ein Konto. Melde dich an.", email_exists: "Zu dieser E-Mail gibt es schon ein Konto. Melde dich an.", weak_password: "Das Passwort ist zu einfach. Nimm mindestens acht Zeichen.", same_password: "Das ist dein altes Passwort. Wähle ein neues.",
   over_email_send_rate_limit: "Es wurden gerade zu viele E-Mails verschickt. Versuch es in einer Stunde noch einmal.", over_request_rate_limit: "Das waren zu viele Versuche. Warte kurz und versuch es dann noch einmal.", signup_disabled: "Neue Konten sind abgeschaltet. Melde dich mit deinem Konto an.", email_address_invalid: "Diese E-Mail-Adresse geht nicht. Prüfe sie noch einmal."};
 const accountFail = e => ACCOUNT_FAIL[e?.code] || "Das hat nicht geklappt. Versuch es noch einmal.";
-const accountCard = () => !window.account || account.user || local.get("zm-later") && addDays(local.get("zm-later"), 7) > today() ? "" : `<section class="coachcard"><span class="who">${eszett("happy", 76)}</span><div><h2>Auf Handy und Computer weiterlernen</h2><p>Mit einem Konto ist dein Fortschritt auf allen Geräten gleich.</p><div class="row"><a class="main link" href="#konto">Anmelden</a><button class="ghost" id="later">Später</button></div></div></section>`;
+const later = (key, days) => local.get(key) && addDays(local.get(key), days) > today();
+const remindCard = () => !window.account?.user || account.user.lost || !reminders.can || reminders.at || reminders.blocked || !matchMedia("(pointer: coarse)").matches || later("zm-later2", 14) ? "" : `<section class="coachcard"><span class="who">${eszett("happy", 76)}</span><div><h2>Soll ich dich abends erinnern?</h2><p>Eine Mitteilung auf diesem Gerät, aber nur an Tagen, an denen du noch nicht geübt hast.</p><div class="row"><a class="main link" href="#konto">Uhrzeit wählen</a><button class="ghost" id="later2">Später</button></div></div></section>`;
+const accountCard = () => !window.account || account.user || later("zm-later", 7) ? "" : `<section class="coachcard"><span class="who">${eszett("happy", 76)}</span><div><h2>Auf Handy und Computer weiterlernen</h2><p>Mit einem Konto ist dein Fortschritt auf allen Geräten gleich.</p><div class="row"><a class="main link" href="#konto">Anmelden</a><button class="ghost" id="later">Später</button></div></div></section>`;
+// The reminder makes its text from this note, on the device.
+const leaveNote = () => window.reminders?.at && reminders.note({done: planDone() ? today() : null, due: learned(ALL).map(id => card(id).due).filter(d => d <= addDays(today(), 14))});
+const REMIND_FAIL = {offline: "Gerade keine Verbindung. Versuch es noch einmal, wenn du online bist.", not_allowed: "Ohne deine Erlaubnis kann dieses Gerät keine Mitteilungen zeigen.", no_push: "Dieses Gerät konnte sich nicht für Mitteilungen anmelden. Schließ die App ganz, öffne sie wieder und versuch es noch einmal."};
+function remindBox(said = "") {
+  const el = $("#remind"); if (!el) return;
+  const at = reminders.at, head = "<h2>Tägliche Erinnerung</h2>";
+  if (!reminders.can) return void (el.innerHTML = `${head}<p style="max-width:56ch">${reminders.homeFirst ? "Öffne die App über ihr Symbol auf dem Home-Bildschirm. Nur dort kann dein iPhone oder iPad Erinnerungen anzeigen." : "Dieser Browser kann keine Erinnerungen anzeigen."}</p>`);
+  if (reminders.blocked) return void (el.innerHTML = `${head}<p style="max-width:56ch">Mitteilungen sind für diese App ausgeschaltet. Erlaube sie in den Einstellungen deines Geräts und öffne die App dann neu.</p>`);
+  el.innerHTML = `${head}<p style="max-width:56ch">${at ? `Dieses Gerät erinnert dich täglich um ${at} Uhr, wenn du an dem Tag noch nicht geübt hast.` : "Dieses Gerät kann dich an deine zehn Minuten erinnern, aber nur an Tagen, an denen du noch nicht geübt hast."}</p>
+    <form class="acc" id="remindform"><label for="at">Uhrzeit</label><input type="time" id="at" required value="${at || "19:30"}"><p id="remindsay" role="status">${esc(said)}</p>
+    <div class="row"><button class="main">${at ? "Uhrzeit speichern" : "Erinnerung einschalten"}</button>${at ? `<button type="button" class="ghost" id="probe">Probe schicken</button><button type="button" class="quiet" id="noremind">Ausschalten</button>` : ""}</div></form>`;
+  const act = async (fn, done) => {
+    const all = [...el.querySelectorAll("button")]; all.forEach(b => b.disabled = true); $("#remindsay").textContent = "Einen Moment …";
+    try { await fn(); remindBox(done()); } catch (e) { if ($("#remindsay")) { $("#remindsay").textContent = REMIND_FAIL[e?.code] || "Das hat nicht geklappt. Versuch es später noch einmal."; all.forEach(b => b.disabled = false); } }
+  };
+  reminders.ready().catch(() => {});
+  $("#remindform").addEventListener("submit", e => { e.preventDefault(); const t = $("#at").value.slice(0, 5); act(() => reminders.on(t), () => { leaveNote(); return "Gespeichert. Mit „Probe schicken“ siehst du gleich, ob es klappt."; }); });
+  $("#probe")?.addEventListener("click", () => act(() => reminders.test(), () => "Die Probe ist unterwegs. Sie sollte in wenigen Sekunden da sein."));
+  $("#noremind")?.addEventListener("click", () => act(() => reminders.off(), () => "Die Erinnerung ist ausgeschaltet."));
+}
 let accountMode = "in";
 function accountPage() {
   const me = account.user, from = account.arrived, reset = from?.type === "recovery" && !from.failed, kind = reset ? "new" : accountMode;
   const T = {in: ["Anmelden", "Anmelden", "Melde dich an, dann ist dein Fortschritt auf allen Geräten gleich."], up: ["Konto anlegen", "Konto anlegen", "Du bekommst eine E-Mail mit einem Link. Danach meldest du dich auf jedem Gerät mit E-Mail und Passwort an."], lost: ["Passwort vergessen", "Link schicken", "Du bekommst eine E-Mail mit einem Link, mit dem du ein neues Passwort wählst."], new: ["Neues Passwort", "Speichern", "Wähle ein neues Passwort für dein Konto."]}[kind];
   if (me && !me.lost && !reset) {
-    page("heute", `<h1>Konto</h1><p>Angemeldet als <b>${esc(me.email || "")}</b></p><p class="soft" id="syncsay">${dirty.size ? `${count(dirty.size, "Änderung wartet", "Änderungen warten")} noch auf die Übertragung.` : synced ? "Dein Fortschritt ist gesichert und auf allen Geräten gleich." : "Dein Fortschritt wird geladen, sobald du online bist."}</p><div class="row"><button class="ghost" id="out">Abmelden</button></div>`);
+    page("heute", `<h1>Konto</h1><p>Angemeldet als <b>${esc(me.email || "")}</b></p><p class="soft" id="syncsay">${dirty.size ? `${count(dirty.size, "Änderung wartet", "Änderungen warten")} noch auf die Übertragung.` : synced ? "Dein Fortschritt ist gesichert und auf allen Geräten gleich." : "Dein Fortschritt wird geladen, sobald du online bist."}</p><div class="row"><button class="ghost" id="out">Abmelden</button></div><section id="remind"></section>`);
+    remindBox();
     return $("#out").addEventListener("click", async e => {
       const b = e.currentTarget;
       if (dirty.size && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Trotzdem abmelden"; $("#syncsay").textContent = "Noch nicht alles ist übertragen. Dieser Teil bleibt nur auf diesem Gerät, bis du dich wieder anmeldest."; return; }

@@ -1,5 +1,5 @@
 // Keeps the whole app on the device, so that it starts without a connection.
-const CACHE = "zmd-7de5210e4f", FILES = ["index.html", "app.js", "choices.js", "coach.js", "families.js", "grammar.js", "levels.js", "partners.js", "prefixes.js", "style.css", "talks.js", "words.js", "platform.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-mask.png"];
+const CACHE = "zmd-eb995ee443", FILES = ["index.html", "app.js", "choices.js", "coach.js", "families.js", "grammar.js", "levels.js", "partners.js", "prefixes.js", "style.css", "talks.js", "words.js", "platform.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-mask.png"];
 addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, {cache: "reload"})))).then(() => skipWaiting())));
 addEventListener("activate", e => e.waitUntil(caches.keys().then(all => Promise.all(all.filter(k => k.startsWith("zmd-") && k !== CACHE && k !== "zmd-fonts").map(k => caches.delete(k)))).then(() => clients.claim())));
 addEventListener("fetch", e => {

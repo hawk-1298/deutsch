@@ -38,11 +38,15 @@ function send(key) {
       keepLocal();
       if (failing) { failing = false; dirty.forEach(send); }
       showNotice();
-    } catch { failing = true; showNotice(); }
+    } catch (e) {
+      if (e?.code === "conflict") return void send(key);   // another device was faster: the merged state goes out next
+      failing = true; showNotice();
+    }
   });
 }
 const sendAll = () => { if (dirty.size && navigator.onLine !== false) dirty.forEach(send); };
 setInterval(sendAll, 30000);
+addEventListener("zm-login-lost", () => showNotice());
 ["online", "offline"].forEach(e => addEventListener(e, () => { if (e === "online") sendAll(); showNotice(); }));
 // Two devices may have practised without a connection: keep the further progress of each card.
 function merge(key, mine, theirs) {
@@ -63,7 +67,7 @@ const isOffline = () => navigator.onLine === false || failing;
 function showNotice() {
   const n = $("#notice"); if (!n) return;
   const waits = dirty.size > 0 && failing || navigator.onLine === false;
-  const text = mode === "local" ? window.ownApp ? "" : "Dein Fortschritt wird gerade nur auf diesem Gerät gespeichert." : waits || !synced && mode === "remote" ? "Gerade keine Verbindung. Üben geht weiter: Dein Fortschritt liegt auf diesem Gerät und wird übertragen, sobald sie wieder da ist." : "";
+  const text = window.account?.user?.lost ? "Deine Anmeldung ist abgelaufen. Melde dich unter „Konto“ neu an, damit dein Fortschritt wieder auf allen Geräten gleich ist." : mode === "local" ? window.ownApp ? "" : "Dein Fortschritt wird gerade nur auf diesem Gerät gespeichert." : waits || !synced && mode === "remote" ? "Gerade keine Verbindung. Üben geht weiter: Dein Fortschritt liegt auf diesem Gerät und wird übertragen, sobald sie wieder da ist." : "";
   n.textContent = text; n.hidden = !text;
 }
 
@@ -432,7 +436,7 @@ function home() {
   const week = weekDates(), short = {words: "Wörter", grammar: "Regel", prefix: "Vorsilbe", family: "Verben", choice: "Wortwahl", recap: "Rückblick", partner: "Paare"}, coach = coachPlan(), goal = goalOf(weekDates()[0]);
   const now = points(today()), days = streak(), r = rank(totalPoints()), quests = questsOf(today()), race = weekRace(), top = Math.max(race.now, race.before, 100);
   const line = LINES.find(l => l.id === (lineId ||= s.level));
-  page("heute", `${coachCard()}${boardHtml()}<div class="duo"><section class="tasks"><h2>Tagesaufgaben</h2><ul class="quests">${quests.map(q => `<li class="${q.done ? "done" : ""}"><span class="qi">${ic(q.done ? "check" : "star")}</span><div><p>${q.text}</p>${bar(q.now, q.goal)}</div><span class="soft">${q.done ? "+25" : `${q.now}/${q.goal}`}</span></li>`).join("")}</ul></section>
+  page("heute", `${accountCard()}${coachCard()}${boardHtml()}<div class="duo"><section class="tasks"><h2>Tagesaufgaben</h2><ul class="quests">${quests.map(q => `<li class="${q.done ? "done" : ""}"><span class="qi">${ic(q.done ? "check" : "star")}</span><div><p>${q.text}</p>${bar(q.now, q.goal)}</div><span class="soft">${q.done ? "+25" : `${q.now}/${q.goal}`}</span></li>`).join("")}</ul></section>
     <section class="mapbox"><h2>Dein Liniennetz</h2><div class="lines2" role="group" aria-label="Linie wählen">${LINES.map(l => `<button data-line="${l.id}" style="--c:${l.color}" ${pressed(line.id, l.id)}>${l.id}</button>`).join("")}</div><div id="map">${mapHtml(line)}</div></section>
     <section class="weekbox"><h2>Deine Woche</h2>${coach ? `<a class="focusline" href="#coach">Fokus vom Coach: <b>${esc(coach.fokus)}</b></a>` : ""}<div class="week">${week.map((d, i) => `<div class="${docs["d-" + d] ? "on" : ""} ${d === today() ? "now" : ""}"><b>${docs["d-" + d] ? ic("check") : ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][i]}</b><span class="lab">${short[planOf(new Date(d + "T12:00"))]}</span></div>`).join("")}</div>
       <div class="race"><h3>Wettfahrt gegen dich selbst</h3><p><span>Diese Woche</span>${bar(race.now, top, "t1")}<b>${race.now}</b></p><p><span>Letzte Woche</span>${bar(race.before, top, "t2")}<b>${race.before}</b></p></div>
@@ -448,6 +452,7 @@ function home() {
   on("[data-start]", b => start(b.dataset.start));
   on("[data-go]", b => start(b.dataset.go));
   $("#coachyes")?.addEventListener("click", e => { coachAnswer(e.currentTarget.dataset.key, true); home(); });
+  $("#later")?.addEventListener("click", () => { local.set("zm-later", today()); home(); });
   on("[data-line]", b => { lineId = b.dataset.line; $$("[data-line]").forEach(x => x.setAttribute("aria-pressed", x === b)); $("#map").innerHTML = mapHtml(LINES.find(l => l.id === lineId)); });
 }
 function station(t) {
@@ -470,7 +475,7 @@ function profile() {
     <h2>Punkte in dieser Woche</h2><div class="chart">${week.map((d, i) => `<div class="${d === today() ? "now" : ""}"><b>${points(d) || ""}</b><i style="height:${points(d) / max * 120}px"></i><span>${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][i]}</span></div>`).join("")}</div>
     <h2>Stempel: ${have} von ${all.length}</h2><div class="stamps">${all.map(b => `<div class="${b.have ? "have" : ""}"><span class="stamp">${b.sign}</span><h3>${b.name}</h3><p>${b.text}</p>${b.have ? "" : `${bar(b.now, b.goal)}<small>${b.now.toLocaleString("de-DE")} von ${b.goal.toLocaleString("de-DE")}</small>`}</div>`).join("")}</div>
     <h2>Einstellungen</h2><div class="prefs">${pickHtml("level", "Neue Wörter ab Niveau", Object.keys(LEVELS).map(l => [l, l]))}${pickHtml("perDay", "Neue Wörter pro Tag", [[3, 3], [5, 5], [8, 8], [12, 12]])}${pickHtml("goal", "Tagesziel in Punkten", [[50, 50], [100, 100], [200, 200], [300, 300]])}${pickHtml("sound", "Töne", [[true, "an"], [false, "aus"]])}</div>
-    <div class="row"><button class="ghost" id="place">${docs["r-test"] ? "Einstufungstest wiederholen" : "Einstufungstest machen"}</button><a class="ghost link" href="#bericht">Wochenbericht ansehen</a></div>`);
+    <div class="row"><button class="ghost" id="place">${docs["r-test"] ? "Einstufungstest wiederholen" : "Einstufungstest machen"}</button><a class="ghost link" href="#bericht">Wochenbericht ansehen</a>${window.account ? `<a class="ghost link" href="#konto">Konto</a>` : ""}</div>`);
   $("#place").addEventListener("click", () => start("place"));
   on("[data-set]", el => { const k = el.dataset.set, v = el.value; save("settings", {...settings(), [k]: k === "level" ? v : k === "sound" ? v === "true" : +v}); if (k === "level") lineId = v; profile(); $(`[data-set="${k}"]`).focus({preventScroll: true}); }, "change");
 }
@@ -619,6 +624,43 @@ function stepMake(step, el) {
   }
   body(el, `${title}${x.t === "trans" ? `<p class="ask1 mid" lang="en">${esc(x.en)}</p>` : x.t === "fix" ? `<p class="sentence"><u>${esc(x.s)}</u></p>` : `<p class="sentence">${esc(x.s).replace("___", hole)}</p><p class="soft" lang="en">${esc(x.en)}</p>`}${formHtml(x.t === "trans" ? "Deine Übersetzung" : x.t === "fix" ? "So ist es richtig" : "Deine Antwort")}`);
   answerForm(x.t === "fix" ? "Tipp: " + x.why : initials(x.a[0]), typed => done(grade(typed, x.a), typed));
+}
+
+/* ---------- account: only in the installed app ---------- */
+const ACCOUNT_FAIL = {offline: "Gerade keine Verbindung. Versuch es noch einmal, wenn du online bist.", invalid_credentials: "E-Mail oder Passwort stimmt nicht. Hast du dein Konto schon angelegt?", email_not_confirmed: "Bestätige zuerst deine E-Mail. Der Link steht in der Nachricht, die du bekommen hast.",
+  user_already_exists: "Zu dieser E-Mail gibt es schon ein Konto. Melde dich an.", email_exists: "Zu dieser E-Mail gibt es schon ein Konto. Melde dich an.", weak_password: "Das Passwort ist zu einfach. Nimm mindestens acht Zeichen.", same_password: "Das ist dein altes Passwort. Wähle ein neues.",
+  over_email_send_rate_limit: "Es wurden gerade zu viele E-Mails verschickt. Versuch es in einer Stunde noch einmal.", over_request_rate_limit: "Das waren zu viele Versuche. Warte kurz und versuch es dann noch einmal.", signup_disabled: "Neue Konten sind abgeschaltet. Melde dich mit deinem Konto an.", email_address_invalid: "Diese E-Mail-Adresse geht nicht. Prüfe sie noch einmal."};
+const accountFail = e => ACCOUNT_FAIL[e?.code] || "Das hat nicht geklappt. Versuch es noch einmal.";
+const accountCard = () => !window.account || account.user || local.get("zm-later") && addDays(local.get("zm-later"), 7) > today() ? "" : `<section class="coachcard"><span class="who">${eszett("happy", 76)}</span><div><h2>Auf Handy und Computer weiterlernen</h2><p>Mit einem Konto ist dein Fortschritt auf allen Geräten gleich.</p><div class="row"><a class="main link" href="#konto">Anmelden</a><button class="ghost" id="later">Später</button></div></div></section>`;
+let accountMode = "in";
+function accountPage() {
+  const me = account.user, from = account.arrived, reset = from?.type === "recovery" && !from.failed, kind = reset ? "new" : accountMode;
+  const T = {in: ["Anmelden", "Anmelden", "Melde dich an, dann ist dein Fortschritt auf allen Geräten gleich."], up: ["Konto anlegen", "Konto anlegen", "Du bekommst eine E-Mail mit einem Link. Danach meldest du dich auf jedem Gerät mit E-Mail und Passwort an."], lost: ["Passwort vergessen", "Link schicken", "Du bekommst eine E-Mail mit einem Link, mit dem du ein neues Passwort wählst."], new: ["Neues Passwort", "Speichern", "Wähle ein neues Passwort für dein Konto."]}[kind];
+  if (me && !me.lost && !reset) {
+    page("heute", `<h1>Konto</h1><p>Angemeldet als <b>${esc(me.email || "")}</b></p><p class="soft" id="syncsay">${dirty.size ? `${count(dirty.size, "Änderung wartet", "Änderungen warten")} noch auf die Übertragung.` : synced ? "Dein Fortschritt ist gesichert und auf allen Geräten gleich." : "Dein Fortschritt wird geladen, sobald du online bist."}</p><div class="row"><button class="ghost" id="out">Abmelden</button></div>`);
+    return $("#out").addEventListener("click", async e => {
+      const b = e.currentTarget;
+      if (dirty.size && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Trotzdem abmelden"; $("#syncsay").textContent = "Noch nicht alles ist übertragen. Dieser Teil bleibt nur auf diesem Gerät, bis du dich wieder anmeldest."; return; }
+      b.disabled = true; await account.signOut(); location.hash = ""; location.reload();
+    });
+  }
+  page("heute", `<h1>${T[0]}</h1><p style="max-width:56ch">${T[2]}</p>${from?.failed ? `<p class="notice">Der Link ist abgelaufen oder wurde schon benutzt. Melde dich an oder lass dir einen neuen schicken.</p>` : ""}
+    <form id="acc" class="acc">${kind === "new" ? "" : `<label for="mail">E-Mail</label><input type="email" id="mail" autocomplete="username" required value="${esc(me?.email || local.get("zm-mail") || "")}">`}
+    ${kind === "lost" ? "" : `<label for="pass1">Passwort</label><input type="password" id="pass1" autocomplete="${kind === "in" ? "current-password" : "new-password"}" ${kind === "in" ? "" : 'minlength="8"'} required>${kind === "in" ? "" : `<span class="soft">Mindestens acht Zeichen</span>`}`}
+    <p id="accsay" role="status"></p><div class="row"><button class="main">${T[1]}</button>${kind === "new" ? "" : Object.entries({in: "Ich habe schon ein Konto", up: "Neues Konto anlegen", lost: "Passwort vergessen"}).filter(([k]) => k !== kind).map(([k, t]) => `<button type="button" class="quiet" data-acc="${k}">${t}</button>`).join("")}</div></form>`);
+  const say = t => { $("#accsay").textContent = t; };
+  on("[data-acc]", b => { if ($("#mail").value) local.set("zm-mail", $("#mail").value.trim()); accountMode = b.dataset.acc; accountPage(); });
+  $("#acc").addEventListener("submit", async e => {
+    e.preventDefault();
+    const b = $("#acc .main"), mail = $("#mail")?.value.trim(), pass = $("#pass1")?.value; b.disabled = true; say("Einen Moment …");
+    if (mail) local.set("zm-mail", mail);
+    try {
+      if (kind === "lost") { await account.recover(mail); say("Wenn es zu dieser E-Mail ein Konto gibt, ist der Link unterwegs. Sieh auch im Spam-Ordner nach."); }
+      else if (kind === "up" && !await account.signUp(mail, pass)) { accountMode = "in"; accountPage(); say("Fast fertig: Öffne den Link in der E-Mail an " + mail + ". Danach meldest du dich hier an."); return; }
+      else { if (kind === "in") await account.signIn(mail, pass); if (kind === "new") await account.setPassword(pass); location.hash = ""; location.reload(); return; }
+    } catch (err) { say(accountFail(err)); }
+    b.disabled = false;
+  });
 }
 
 /* ---------- weekly coach ---------- */
@@ -1588,7 +1630,7 @@ function draw() {
   const pal = h.startsWith("wortpartner-") && PARTNERS.findIndex(g => g.id === h.slice(12));
   if (pal !== false && pal >= 0) return partner(pal);
   if (/^halt-\d+$/.test(h) && THEMES[h.slice(5)]) return station(+h.slice(5));
-  ({karten: cards, spiele: games, erfolge: profile, fehler: mistakes, bericht: report, coach: coachPage, uebungen: exercises, sprechen: speaking, wortpartner: partners, gespraeche: talks, grammatik: grammar, vorsilben: prefixes, verben: families, wortwahl: choices, woerter: words}[h] || home)();
+  ({karten: cards, spiele: games, erfolge: profile, fehler: mistakes, bericht: report, coach: coachPage, ...(window.account ? {konto: accountPage} : {}), uebungen: exercises, sprechen: speaking, wortpartner: partners, gespraeche: talks, grammatik: grammar, vorsilben: prefixes, verben: families, wortwahl: choices, woerter: words}[h] || home)();
 }
 addEventListener("hashchange", () => { view = "home"; draw(); scrollTo(0, 0); });
 app.addEventListener("click", e => { const a = e.target.closest('a[href^="#"]'); if (a && a.hash === "#" + route()) { e.preventDefault(); view = "home"; draw(); } });
@@ -1607,6 +1649,7 @@ async function boot(state) {
   });
   const ready = m => {
     mode = m;
+    const from = window.account?.arrived; if (from && (from.failed || from.type === "recovery")) location.hash = "konto";
     const open = local.get("zm-session");
     if (state?.session && open?.date === today()) { S = open; view = "session"; }
     if (state?.talk && local.get("zm-talk") && sample) { T = local.get("zm-talk"); view = "talk"; }
@@ -1615,7 +1658,7 @@ async function boot(state) {
   const slow = setTimeout(() => { const l = document.getElementById("loading"); if (l) l.textContent = "Das dauert länger als sonst. Dein Lernstand ist noch nicht erreichbar, die Seite versucht es weiter."; }, 10000);
   const goLocal = () => { clearTimeout(slow); clearTimeout(early); docs = local.get("zm-docs") || {}; ready("local"); };
   // Without an answer the app starts with what this device knows. The rest follows as soon as it arrives.
-  const early = setTimeout(() => { const own = local.get("zm-docs"); if (mode === "loading" && own && Object.keys(own).length) { clearTimeout(slow); docs = own; ready("remote"); } }, navigator.onLine === false ? 300 : 5000);
+  const early = setTimeout(() => { const own = local.get("zm-docs"); if (mode === "loading" && own && Object.keys(own).length) { clearTimeout(slow); docs = own; ready("remote"); } }, window.ownApp ? 0 : navigator.onLine === false ? 300 : 5000);
   const [db, user] = await Promise.all([use("db"), use("user")]);
   const id = db && user ? await user.id().catch(() => null) : null;
   if (!id) { if (mode === "loading") goLocal(); else { mode = "local"; showNotice(); } return; }
